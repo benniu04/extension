@@ -3,7 +3,7 @@ import { INVALID_URL_MESSAGE, readUrl, toErrorResponse } from "@/lib/api-errors"
 import { parsePRUrl } from "@/lib/parse-pr-url";
 import { loadContext } from "@/lib/review";
 
-export type PRInfo = Awaited<ReturnType<typeof getInfo>>;
+export type PRInfo = NonNullable<Awaited<ReturnType<typeof getInfo>>>;
 
 async function getInfo(url: string) {
   const ref = parsePRUrl(url);
