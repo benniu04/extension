@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { INVALID_URL_MESSAGE, readUrl, toErrorResponse } from "@/lib/api-errors";
 import { parsePRUrl } from "@/lib/parse-pr-url";
 import { loadContext } from "@/lib/review";
@@ -12,6 +13,10 @@ async function getInfo(url: string) {
     ref,
     meta: pr.meta,
     reviewed: diff.reviewed,
+    // GitHub's "Files changed" anchors are #diff-<sha256(path)>; precompute so the UI can deep-link findings.
+    fileAnchors: Object.fromEntries(
+      pr.files.map((f) => [f.filename, createHash("sha256").update(f.filename).digest("hex")]),
+    ) as Record<string, string>,
     truncated: diff.truncated,
     skipped: diff.skipped,
   };
