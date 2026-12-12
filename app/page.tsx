@@ -9,10 +9,11 @@ import { ReviewSummary } from "@/components/ReviewSummary";
 import { SEVERITY_RANK } from "@/components/ui";
 import { CATEGORIES, ReviewSchema, type Category, type Finding } from "@/lib/schema";
 
+// Merged PRs that a later fix or revert showed were buggy (from the eval set).
 const EXAMPLES = [
-  { label: "vercel/ai#5000", url: "https://github.com/vercel/ai/pull/5000" },
-  { label: "expressjs/express#6129", url: "https://github.com/expressjs/express/pull/6129" },
-  { label: "psf/requests#6767", url: "https://github.com/psf/requests/pull/6767" },
+  { label: "sindresorhus/ky#122", url: "https://github.com/sindresorhus/ky/pull/122" },
+  { label: "go-chi/chi#919", url: "https://github.com/go-chi/chi/pull/919" },
+  { label: "psf/requests#2845", url: "https://github.com/psf/requests/pull/2845" },
 ];
 
 function isComplete(f: Partial<Finding> | undefined): f is Finding {
@@ -155,12 +156,6 @@ export default function Home() {
         ))}
       </div>
 
-      {(fetchError || error) && (
-        <div role="alert" className="mt-6 rounded-lg border border-rose-900 bg-rose-950/40 p-4 text-sm text-rose-200">
-          {fetchError ?? error?.message}
-        </div>
-      )}
-
       {info && (
         <div className="mt-8 space-y-6">
           <ReviewSummary info={info} summary={object?.summary} riskLevel={object?.riskLevel} streaming={isLoading} />
@@ -192,6 +187,12 @@ export default function Home() {
               No issues found in the reviewed files.
             </p>
           )}
+        </div>
+      )}
+
+      {(fetchError || error) && (
+        <div role="alert" className="mt-6 rounded-lg border border-rose-900 bg-rose-950/40 p-4 text-sm text-rose-200">
+          {fetchError ?? error?.message}
         </div>
       )}
     </main>
