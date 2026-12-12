@@ -1,0 +1,37 @@
+{
+  "ref": {
+    "owner": "pallets",
+    "repo": "werkzeug",
+    "number": 2043
+  },
+  "meta": {
+    "title": "Fix dict interop regression for MultiDicts.",
+    "body": "This issue was originally raised by @pgjones in https://github.com/pallets/werkzeug/pull/2042/commits/9b5e0d357e6ffe202c62f97c2de93d45e8a9afd7. I believe that the proposed fix in #2042 conflates the real issue, which is the `__iter__` implementation, by getting `keys()` and generators involved, which muddies the waters, and is not necessary to fix this. The explanation there also does not seem correct (\"I think the PEP 448 implementation assumes that if the keys method is the standard dict method it can take an optimised code path that skips the overriden values/items methods\"):\r\n1. This PR demonstrates that `MultiDict.keys` can continue to resolve to `dict.keys` without triggering this behavior; this PR only makes `MultiDict.__iter__` resolve to its own implementation, rather than directly to dict's.\r\n2. That said, since this new `MultiDict.__iter__` implementation just ends up calling dict’s `__iter__` implementation, it does seem plausible that merely the resolution of `MultiDict.__iter__` to its own implementation rather than directly to dict's is defeating some attempt to take an optimized code path that ends up causing incorrect results. This really seems like a gotcha (if not an outright bug?) in the language. It seems like an object’s behavior should remain exactly the same when a subclass implements a method that merely delegates to super()’s implementation. Fast-path optimizations should not cause entirely different results.\r\n\r\nAdded dedicated unit tests just for this, since it's super subtle and error-prone.",
+    "author": "jab",
+    "url": "https://github.com/pallets/werkzeug/pull/2043",
+    "state": "closed",
+    "merged": true,
+    "baseRef": "master",
+    "headRef": "multidict-unpack",
+    "headSha": "1ff1bb6787ab4ed358ae91e27bdcaba5fa3f43c8",
+    "additions": 14,
+    "deletions": 0,
+    "changedFiles": 2
+  },
+  "files": [
+    {
+      "filename": "src/werkzeug/datastructures.py",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 0,
+      "patch": "@@ -355,6 +355,12 @@ def __setstate__(self, value):\n         dict.clear(self)\n         dict.update(self, value)\n \n+    def __iter__(self):\n+        # Work around https://bugs.python.org/issue43246.\n+        # (`return super().__iter__()` also works here, which makes this look\n+        # even more like it should be a no-op, yet it isn't.)\n+        return dict.__iter__(self)\n+\n     def __getitem__(self, key):\n         \"\"\"Return the first data value for this key;\n         raises KeyError if not found."
+    },
+    {
+      "filename": "tests/test_datastructures.py",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 0,
+      "patch": "@@ -70,6 +70,14 @@ def create_instance(module=None):\n             ud[b\"newkey\"] = b\"bla\"\n             assert ud != d\n \n+    def test_multidict_dict_interop(self):\n+        # This would have caught the regression in Werkzeug 2.0.0rc1\n+        # (see https://github.com/pallets/werkzeug/pull/2043).\n+        md = self.storage_class([(\"a\", 1), (\"a\", 2)])\n+        assert dict(md)[\"a\"] != [1, 2]\n+        assert dict(md)[\"a\"] == 1\n+        assert dict(md) == {**md} == {\"a\": 1}\n+\n     def test_basic_interface(self):\n         md = self.storage_class()\n         assert isinstance(md, dict)"
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+diff --git a/src/services/orders.ts b/src/services/orders.ts
+index 4143081..7a976d1 100644
+--- a/src/services/orders.ts
++++ b/src/services/orders.ts
+@@ -3,3 +3,30 @@ import { db } from "../db";
+ export async function listOrders(customerId: string) {
+   return db.order.findMany({ where: { customerId }, orderBy: { createdAt: "desc" } });
+ }
++
++export interface OrderSummary {
++  id: string;
++  total: number;
++  itemCount: number;
++  productNames: string[];
++}
++
++/** Dashboard view: every order for the account with its line items resolved. */
++export async function listOrderSummaries(accountId: string): Promise<OrderSummary[]> {
++  const orders = await db.order.findMany({ where: { accountId } });
++  const summaries: OrderSummary[] = [];
++  for (const order of orders) {
++    const items = await db.orderItem.findMany({ where: { orderId: order.id } });
++    const products = [];
++    for (const item of items) {
++      products.push(await db.product.findUnique({ where: { id: item.productId } }));
++    }
++    summaries.push({
++      id: order.id,
++      total: items.reduce((sum, i) => sum + i.price * i.quantity, 0),
++      itemCount: items.length,
++      productNames: products.map((p) => p?.name ?? "Unknown"),
++    });
++  }
++  return summaries;
++}

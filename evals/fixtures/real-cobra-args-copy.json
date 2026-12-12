@@ -1,0 +1,37 @@
+{
+  "ref": {
+    "owner": "spf13",
+    "repo": "cobra",
+    "number": 2356
+  },
+  "meta": {
+    "title": "fix: prevent completions from mutating os.Args via append side effect",
+    "body": "## Summary\n\n- Fixes a bug where `getCompletions()` accidentally mutates `os.Args` by writing `\"--\"` into the shared backing array via an `append` with spare capacity\n- Uses a three-index slice expression (`finalArgs[:len:len]`) to cap the slice capacity, forcing `append` to allocate a new array\n- Adds a regression test that confirms the args slice is not corrupted during shell completion\n\n## Details\n\nWhen shell completions are requested (e.g., `prog __complete x`), `getCompletions()` calls:\n\n```go\n_ = finalCmd.ParseFlags(append(finalArgs, \"--\"))\n```\n\n`finalArgs` is a sub-slice of the original args (derived from `os.Args[1:]`), and if it has spare capacity in its backing array, `append` writes `\"--\"` directly into the shared memory rather than allocating a new slice. This corrupts `os.Args`, which users may be inspecting in their `ValidArgsFunction`.\n\nThe fix uses `finalArgs[:len(finalArgs):len(finalArgs)]` to limit the capacity to the length, guaranteeing that `append` allocates a fresh backing array.\n\nThe bug is most visible with `TraverseChildren: true`, since `Traverse()` returns sub-slices that preserve the original backing array's capacity.\n\nFixes #2257\n\n## Test plan\n\n- [x] Added `TestCompletionDoesNotMutateArgs` that fails without the fix and passes with it\n- [x] Full test suite passes (`go test ./...`)",
+    "author": "veeceey",
+    "url": "https://github.com/spf13/cobra/pull/2356",
+    "state": "closed",
+    "merged": true,
+    "baseRef": "main",
+    "headRef": "fix/completions-osargs-mutation",
+    "headSha": "a36b43475f0a868310fdce4ead976a0cfb8173ea",
+    "additions": 59,
+    "deletions": 1,
+    "changedFiles": 2
+  },
+  "files": [
+    {
+      "filename": "completions.go",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 1,
+      "patch": "@@ -317,7 +317,10 @@ func (c *Command) getCompletions(args []string) (*Command, []Completion, ShellCo\n \t// The last argument, which is not completely typed by the user,\n \t// should not be part of the list of arguments\n \ttoComplete := args[len(args)-1]\n-\ttrimmedArgs := args[:len(args)-1]\n+\t// Copy trimmedArgs to a new slice to avoid mutating the caller's\n+\t// backing array (which may be os.Args) when later appending \"--\".\n+\ttrimmedArgs := make([]string, len(args)-1)\n+\tcopy(trimmedArgs, args[:len(args)-1])\n \n \tvar finalCmd *Command\n \tvar finalArgs []string"
+    },
+    {
+      "filename": "completions_test.go",
+      "status": "modified",
+      "additions": 55,
+      "deletions": 0,
+      "patch": "@@ -4072,3 +4072,58 @@ func TestCustomDefaultShellCompDirective(t *testing.T) {\n \t\t})\n \t}\n }\n+\n+func TestCompletionDoesNotMutateOsArgs(t *testing.T) {\n+\t// Test for https://github.com/spf13/cobra/issues/2257\n+\t// Verify that os.Args is not corrupted when shell completion runs\n+\t// with TraverseChildren enabled.\n+\t//\n+\t// The bug: getCompletions() calls append(finalArgs, \"--\") where\n+\t// finalArgs is a sub-slice of the original args (from os.Args[1:]).\n+\t// If there's spare capacity, append writes \"--\" into the shared\n+\t// backing array, mutating os.Args in place.\n+\n+\t// Save and restore os.Args since we need to override it.\n+\torigArgs := os.Args\n+\tdefer func() { os.Args = origArgs }()\n+\n+\t// Set os.Args to simulate: root __completeNoDesc x\n+\t// We do NOT use SetArgs so the code falls through to os.Args[1:].\n+\t// The program name must not be \"cobra.test\" to bypass the test guard\n+\t// in ExecuteC().\n+\tos.Args = []string{\"root\", ShellCompNoDescRequestCmd, \"x\"}\n+\n+\trootCmd := &Command{\n+\t\tUse:              \"root\",\n+\t\tTraverseChildren: true,\n+\t\tValidArgsFunction: func(cmd *Command, args []string, toComplete string) ([]string, ShellCompDirective) {\n+\t\t\treturn []string{\"mycompletion\"}, ShellCompDirectiveDefault\n+\t\t},\n+\t\tRun: emptyRun,\n+\t}\n+\n+\tbuf := new(bytes.Buffer)\n+\trootCmd.SetOut(buf)\n+\trootCmd.SetErr(buf)\n+\n+\t_, err := rootCmd.ExecuteC()\n+\tif err != nil {\n+\t\tt.Fatalf(\"Unexpected error: %v\", err)\n+\t}\n+\n+\t// Without the fix, os.Args[2] would be changed from \"x\" to \"--\"\n+\t// because append(finalArgs, \"--\") in getCompletions wrote into\n+\t// the shared backing array of os.Args.\n+\tif len(os.Args) != 3 {\n+\t\tt.Fatalf(\"os.Args length changed: expected 3, got %d\", len(os.Args))\n+\t}\n+\tif os.Args[0] != \"root\" {\n+\t\tt.Errorf(\"os.Args[0] was mutated: expected %q, got %q\", \"root\", os.Args[0])\n+\t}\n+\tif os.Args[1] != ShellCompNoDescRequestCmd {\n+\t\tt.Errorf(\"os.Args[1] was mutated: expected %q, got %q\", ShellCompNoDescRequestCmd, os.Args[1])\n+\t}\n+\tif os.Args[2] != \"x\" {\n+\t\tt.Errorf(\"os.Args[2] was mutated: expected %q, got %q\", \"x\", os.Args[2])\n+\t}\n+}"
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "ref": {
+    "owner": "go-chi",
+    "repo": "chi",
+    "number": 919
+  },
+  "meta": {
+    "title": "Avoid possible memory leak in compress middleware",
+    "body": "## Description\r\n\r\nIn one of the HTTP services I am working on, we use the `compress` middleware provided by `chi`. We use standard `gzip, deflate` compression alongside with `brotli` compression.\r\n\r\nThe important aspect of the HTTP endpoint that uses the `compression` middleware is that the content may or may not be of a compressible type, serving `json` and `HTML` alongside `png` and `jpg`.\r\n\r\nFor the `brotli` compression we use the [official CGO wrapper](https://github.com/google/brotli/tree/master/go/cbrotli). The following code snippet is used to set the encoder:\r\n\r\n```go\r\ncompressor := middleware.NewCompressor(flate.DefaultCompression)\r\n\r\ncompressor.SetEncoder(\"br\", func(w io.Writer, _ int) io.Writer {\r\n\treturn cbrotli.NewWriter(w, cbrotli.WriterOptions{Quality: 5})\r\n})\r\n```\r\n\r\nAfter enabling the `brotli` compression in the production environment, we noticed a memory leak in the service although there was no any issues with `gzip` compression.\r\n\r\n![Screenshot 2024-06-07 at 14 36 48](https://github.com/go-chi/chi/assets/292940/5e29cd88-18f0-4cf4-8624-8eaf06872f6f)\r\n\r\nAfter the investigation, we noticed no memory leak indicated by the Go runtime profiles. After this we started looking into the  `brotli` library implementation.\r\n\r\nInstrumented with the [bcc tools](https://github.com/iovisor/bcc) (BPF Compiler Collection) we were able to find the leak:\r\n\r\n```\r\n[09:29:50] Top 10 stacks with outstanding allocations:\r\n        655744 bytes in 94 allocations from stack\r\n                0x00007a71453ecb3a      BrotliEncoderCreateInstance+0x30a [libbrotlienc.so.1.1.0]\r\n                0x0000000001072263      _cgo_eb62034131f6_Cfunc_BrotliEncoderCreateInstance+0x23 [server]\r\n                0x000000000040a755      runtime.cgocall+0x75 [server]\r\n                0x000000000106956c      github.com/google/brotli/go/cbrotli._Cfunc_BrotliEncoderCreateInstance.abi0+0x4c [server]\r\n                0x0000000001069919      github.com/google/brotli/go/cbrotli.NewWriter+0x39 [server]\r\n```\r\n\r\nIt is clear from the report we are leaking the memory instantiated by the brotli writer. Looking at the source code of the [compress middleware](https://github.com/go-chi/chi/blob/ef31c0bff3f8061e6fba7085691e4970a3d1b7da/middleware/compress.go#L373), we should call the underlying Close of the [CGO writer](https://github.com/google/brotli/blob/a528bce9f65be7515a47cec2cbdcd8023822b99b/go/cbrotli/writer.go#L135-L141) which in turn should free up the C-allocated memory. We checked if [the BrotliEncoderDestroyInstance](https://github.com/google/brotli/blob/a528bce9f65be7515a47cec2cbdcd8023822b99b/go/cbrotli/writer.go#L139) is being called using the `funccount-bpfcc`:\r\n\r\n```\r\nsudo funccount-bpfcc '/usr/lib/x86_64-linux-gnu/libbrotlienc.so.1.1.0:BrotliEncoder*'\r\nTracing 13 functions for \"b'/usr/lib/x86_64-linux-gnu/libbrotlienc.so.1.1.0:BrotliEncoder*'\"... Hit Ctrl-C to end.\r\n^C\r\nFUNC                                    COUNT\r\nBrotliEncoderDestroyInstance             4311\r\nBrotliEncoderCreateInstance              5760\r\nBrotliEncoderSetParameter                5760\r\nBrotliEncoderCompressStream              8632\r\nBrotliEncoderHasMoreOutput               8632\r\nBrotliEncoderTakeOutput                  8632\r\n```\r\n\r\nTurned out, the `BrotliEncoderDestroyInstance` function is not being called at the same rate as `BrotliEncoderCreateInstance` which explains the leak.\r\n\r\nAfter carefully looking into the go-chi middleware I realized we are calling the [Close function returned by the writer() function](https://github.com/go-chi/chi/blob/ef31c0bff3f8061e6fba7085691e4970a3d1b7da/middleware/compress.go#L375), and writer() function returns instantiated writer only [if the content is compressible](https://github.com/go-chi/chi/blob/ef31c0bff3f8061e6fba7085691e4970a3d1b7da/middleware/compress.go#L333-L336).\r\n\r\nIn this PR we are trying to close the underlying `Writer` if it satisfies the `WriteCloser` interface, no matter if the content being served is compressible or not.\r\n\r\n## Related links\r\n\r\n- [go/cbrotli](https://github.com/google/brotli/tree/master/go/cbrotli)\r\n- https://github.com/iovisor/bcc",
+    "author": "Neurostep",
+    "url": "https://github.com/go-chi/chi/pull/919",
+    "state": "closed",
+    "merged": true,
+    "baseRef": "master",
+    "headRef": "Neurostep/fix-memory-leak",
+    "headSha": "0dcd6b855fcba743123d6350b3b1c4826d7de905",
+    "additions": 45,
+    "deletions": 3,
+    "changedFiles": 2
+  },
+  "files": [
+    {
+      "filename": "middleware/compress.go",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "patch": "@@ -371,7 +371,7 @@ func (cw *compressResponseWriter) Push(target string, opts *http.PushOptions) er\n }\n \n func (cw *compressResponseWriter) Close() error {\n-\tif c, ok := cw.writer().(io.WriteCloser); ok {\n+\tif c, ok := cw.w.(io.WriteCloser); ok {\n \t\treturn c.Close()\n \t}\n \treturn errors.New(\"chi/middleware: io.WriteCloser is unavailable on the writer\")"
+    },
+    {
+      "filename": "middleware/compress_test.go",
+      "status": "modified",
+      "additions": 44,
+      "deletions": 2,
+      "patch": "@@ -26,8 +26,13 @@ func TestCompressor(t *testing.T) {\n \t\treturn w\n \t})\n \n-\tif len(compressor.encoders) != 1 {\n-\t\tt.Errorf(\"nop encoder should be stored in the encoders map\")\n+\tvar sideEffect int\n+\tcompressor.SetEncoder(\"test\", func(w io.Writer, _ int) io.Writer {\n+\t\treturn newSideEffectWriter(w, &sideEffect)\n+\t})\n+\n+\tif len(compressor.encoders) != 2 {\n+\t\tt.Errorf(\"nop and test encoders should be stored in the encoders map\")\n \t}\n \n \tr.Use(compressor.Handler)\n@@ -47,6 +52,11 @@ func TestCompressor(t *testing.T) {\n \t\tw.Write([]byte(\"textstring\"))\n \t})\n \n+\tr.Get(\"/getimage\", func(w http.ResponseWriter, r *http.Request) {\n+\t\tw.Header().Set(\"Content-Type\", \"image/png\")\n+\t\tw.Write([]byte(\"textstring\"))\n+\t})\n+\n \tts := httptest.NewServer(r)\n \tdefer ts.Close()\n \n@@ -93,6 +103,12 @@ func TestCompressor(t *testing.T) {\n \t\t\tacceptedEncodings: []string{\"nop, gzip, deflate\"},\n \t\t\texpectedEncoding:  \"nop\",\n \t\t},\n+\t\t{\n+\t\t\tname:              \"test is used and side effect is cleared after close\",\n+\t\t\tpath:              \"/getimage\",\n+\t\t\tacceptedEncodings: []string{\"test\"},\n+\t\t\texpectedEncoding:  \"\",\n+\t\t},\n \t}\n \n \tfor _, tc := range tests {\n@@ -107,7 +123,10 @@ func TestCompressor(t *testing.T) {\n \t\t\t}\n \n \t\t})\n+\t}\n \n+\tif sideEffect > 1 {\n+\t\tt.Errorf(\"side effect should be cleared after close\")\n \t}\n }\n \n@@ -217,3 +236,26 @@ func decodeResponseBody(t *testing.T, resp *http.Response) string {\n \n \treturn string(respBody)\n }\n+\n+type (\n+\tsideEffectWriter struct {\n+\t\tw io.Writer\n+\t\ts *int\n+\t}\n+)\n+\n+func newSideEffectWriter(w io.Writer, sideEffect *int) io.Writer {\n+\t*sideEffect = *sideEffect + 1\n+\n+\treturn &sideEffectWriter{w: w, s: sideEffect}\n+}\n+\n+func (w *sideEffectWriter) Write(p []byte) (n int, err error) {\n+\treturn w.w.Write(p)\n+}\n+\n+func (w *sideEffectWriter) Close() error {\n+\t*w.s = *w.s - 1\n+\n+\treturn nil\n+}"
+    }
+  ]
+}

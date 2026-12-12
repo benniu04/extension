@@ -1,0 +1,44 @@
+diff --git a/src/http.test.ts b/src/http.test.ts
+new file mode 100644
+index 0000000..24aea98
+--- /dev/null
++++ b/src/http.test.ts
+@@ -0,0 +1,17 @@
++import { afterEach, expect, it, vi } from "vitest";
++import { getJson, HttpError } from "./http";
++
++afterEach(() => vi.unstubAllGlobals());
++
++it("throws HttpError with the status on non-2xx responses", async () => {
++  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("nope", { status: 503 })));
++  const err = await getJson("https://example.com/x").catch((e) => e);
++  expect(err).toBeInstanceOf(HttpError);
++  expect(err.status).toBe(503);
++  expect(err.url).toBe("https://example.com/x");
++});
++
++it("parses JSON on success", async () => {
++  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ a: 1 })));
++  await expect(getJson("https://example.com/x")).resolves.toEqual({ a: 1 });
++});
+diff --git a/src/http.ts b/src/http.ts
+index c48a515..fcbf4d2 100644
+--- a/src/http.ts
++++ b/src/http.ts
+@@ -1,5 +1,15 @@
++export class HttpError extends Error {
++  constructor(
++    public readonly url: string,
++    public readonly status: number,
++  ) {
++    super(`GET ${url} failed: ${status}`);
++    this.name = "HttpError";
++  }
++}
++
+ export async function getJson<T>(url: string): Promise<T> {
+   const res = await fetch(url);
+-  if (!res.ok) throw new Error(`GET ${url} failed: ${res.status}`);
++  if (!res.ok) throw new HttpError(url, res.status);
+   return (await res.json()) as T;
+ }

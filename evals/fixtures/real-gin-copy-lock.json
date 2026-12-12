@@ -1,0 +1,37 @@
+{
+  "ref": {
+    "owner": "gin-gonic",
+    "repo": "gin",
+    "number": 4854
+  },
+  "meta": {
+    "title": "fix(context): load Keys under the mutex in Copy",
+    "body": "## Description\n\n`Context.Copy` now loads `c.Keys` and clones it while holding `c.mu.RLock`. `maps.Clone(nil)` returns nil, so the nil map needs no special casing.\n\nFixes #4853\n\n## Motivation / Bug Fixed\n\n`Copy` is documented as the pattern to pass a context to background goroutines. It loaded `c.Keys` before `RLock`, while `Set` stores that field under `Lock` when initializing the map. `go test -race` reports the unsynchronized access.\n\n## How Has This Been Tested?\n\nRegression test added in `context_test.go`:\n- `TestCopyConcurrentWithSet`\n\nRan:\n```text\ngo test -race -count=1 -run 'TestCopyConcurrentWithSet|TestContextCopy$' .\n```\nPASS (1.041s).",
+    "author": "hazyhaar",
+    "url": "https://github.com/gin-gonic/gin/pull/4854",
+    "state": "closed",
+    "merged": true,
+    "baseRef": "master",
+    "headRef": "fix/context-copy-race",
+    "headSha": "18ac953cb3a9ac9a790509c97a44abdaa998d823",
+    "additions": 25,
+    "deletions": 2,
+    "changedFiles": 2
+  },
+  "files": [
+    {
+      "filename": "context.go",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 2,
+      "patch": "@@ -132,9 +132,8 @@ func (c *Context) Copy() *Context {\n \tcp.handlers = nil\n \tcp.fullPath = c.fullPath\n \n-\tcKeys := c.Keys\n \tc.mu.RLock()\n-\tcp.Keys = maps.Clone(cKeys)\n+\tcp.Keys = maps.Clone(c.Keys)\n \tc.mu.RUnlock()\n \n \tcParams := c.Params"
+    },
+    {
+      "filename": "context_test.go",
+      "status": "modified",
+      "additions": 24,
+      "deletions": 0,
+      "patch": "@@ -709,6 +709,30 @@ func TestContextGetStringMapStringSlice(t *testing.T) {\n \tassert.Equal(t, []string{\"foo\"}, c.GetStringMapStringSlice(\"map\")[\"foo\"])\n }\n \n+func TestCopyConcurrentWithSet(t *testing.T) {\n+\tc := &Context{}\n+\tvar wg sync.WaitGroup\n+\twg.Add(2)\n+\tgo func() {\n+\t\tdefer wg.Done()\n+\t\tfor i := 0; i < 100; i++ {\n+\t\t\tc.Set(i, i)\n+\t\t}\n+\t}()\n+\tgo func() {\n+\t\tdefer wg.Done()\n+\t\tfor i := 0; i < 100; i++ {\n+\t\t\tcp := c.Copy()\n+\t\t\tfor k, v := range cp.Keys {\n+\t\t\t\tif k != v {\n+\t\t\t\t\tt.Errorf(\"copied key %v = %v, want %v\", k, v, k)\n+\t\t\t\t}\n+\t\t\t}\n+\t\t}\n+\t}()\n+\twg.Wait()\n+}\n+\n func TestContextCopy(t *testing.T) {\n \tc, _ := CreateTestContext(httptest.NewRecorder())\n \tc.index = 2"
+    }
+  ]
+}

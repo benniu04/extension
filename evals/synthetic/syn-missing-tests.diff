@@ -1,0 +1,25 @@
+diff --git a/src/pricing.ts b/src/pricing.ts
+index f08619b..5ce8024 100644
+--- a/src/pricing.ts
++++ b/src/pricing.ts
+@@ -1,7 +1,17 @@
+-export function unitPrice(basePrice: number): number {
+-  return basePrice;
++const BULK_TIERS = [
++  { minQty: 500, discount: 0.2 },
++  { minQty: 100, discount: 0.1 },
++  { minQty: 25, discount: 0.05 },
++];
++
++export function bulkDiscount(quantity: number): number {
++  return BULK_TIERS.find((t) => quantity >= t.minQty)?.discount ?? 0;
++}
++
++export function unitPrice(basePrice: number, quantity = 1): number {
++  return basePrice * (1 - bulkDiscount(quantity));
+ }
+ 
+ export function lineTotal(basePrice: number, quantity: number): number {
+-  return Math.round(unitPrice(basePrice) * quantity * 100) / 100;
++  return Math.round(unitPrice(basePrice, quantity) * quantity * 100) / 100;
+ }

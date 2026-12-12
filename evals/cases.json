@@ -1,0 +1,420 @@
+[
+  {
+    "id": "syn-sql-injection",
+    "description": "Add user search endpoint",
+    "clean": false,
+    "source": {
+      "type": "synthetic",
+      "diff": "syn-sql-injection.diff"
+    },
+    "expected": [
+      {
+        "categories": [
+          "security",
+          "bug"
+        ],
+        "file": "app/routes/users.py",
+        "line": 22,
+        "keywords": [
+          "sql injection",
+          "injection",
+          "parameterized",
+          "f-string",
+          "interpolat"
+        ],
+        "description": "User input interpolated into SQL via f-string (SQL injection)"
+      }
+    ]
+  },
+  {
+    "id": "syn-pagination-off-by-one",
+    "description": "Add in-memory pagination helper",
+    "clean": false,
+    "source": {
+      "type": "synthetic",
+      "diff": "syn-pagination-off-by-one.diff"
+    },
+    "expected": [
+      {
+        "categories": [
+          "bug"
+        ],
+        "file": "src/lib/paginate.ts",
+        "line": 12,
+        "keywords": [
+          "math.ceil",
+          "ceil",
+          "floor",
+          "last page",
+          "remainder",
+          "partial page"
+        ],
+        "description": "totalPages uses Math.floor, so a trailing partial page is unreachable"
+      }
+    ]
+  },
+  {
+    "id": "syn-n-plus-one",
+    "description": "Order summaries for the account dashboard",
+    "clean": false,
+    "source": {
+      "type": "synthetic",
+      "diff": "syn-n-plus-one.diff"
+    },
+    "expected": [
+      {
+        "categories": [
+          "performance"
+        ],
+        "file": "src/services/orders.ts",
+        "line": 19,
+        "keywords": [
+          "n+1",
+          "n + 1",
+          "per order",
+          "in a loop",
+          "inside the loop",
+          "batch",
+          "include"
+        ],
+        "description": "N+1 queries: item and product lookups issued per order / per item inside loops"
+      }
+    ]
+  },
+  {
+    "id": "syn-missing-await",
+    "description": "Reserve inventory before charging; release it if checkout fails",
+    "clean": false,
+    "source": {
+      "type": "synthetic",
+      "diff": "syn-missing-await.diff"
+    },
+    "expected": [
+      {
+        "categories": [
+          "bug"
+        ],
+        "file": "src/handlers/checkout.ts",
+        "line": 13,
+        "keywords": [
+          "await",
+          "unhandled",
+          "floating promise",
+          "rejection"
+        ],
+        "description": "releaseInventory is not awaited in the catch block; failures become unhandled rejections"
+      }
+    ]
+  },
+  {
+    "id": "syn-path-traversal",
+    "description": "Add authenticated file download route",
+    "clean": false,
+    "source": {
+      "type": "synthetic",
+      "diff": "syn-path-traversal.diff"
+    },
+    "expected": [
+      {
+        "categories": [
+          "security"
+        ],
+        "file": "src/routes/files.ts",
+        "line": 11,
+        "keywords": [
+          "path traversal",
+          "directory traversal",
+          "../",
+          "..",
+          "outside"
+        ],
+        "description": "req.params.name joined into a path without containment check (path traversal)"
+      }
+    ]
+  },
+  {
+    "id": "syn-missing-authz",
+    "description": "Allow admins to delete users",
+    "clean": false,
+    "source": {
+      "type": "synthetic",
+      "diff": "syn-missing-authz.diff"
+    },
+    "expected": [
+      {
+        "categories": [
+          "security"
+        ],
+        "file": "src/routes/admin.ts",
+        "line": 16,
+        "keywords": [
+          "requireadmin",
+          "authoriz",
+          "authenticat",
+          "unauthenticated",
+          "any user"
+        ],
+        "description": "New DELETE admin route is missing the requireAdmin middleware"
+      }
+    ]
+  },
+  {
+    "id": "syn-sort-mutation",
+    "description": "Show top players and newest member in the sidebar",
+    "clean": false,
+    "source": {
+      "type": "synthetic",
+      "diff": "syn-sort-mutation.diff"
+    },
+    "expected": [
+      {
+        "categories": [
+          "bug"
+        ],
+        "file": "src/leaderboard.ts",
+        "line": 13,
+        "keywords": [
+          "mutat",
+          "in place",
+          "in-place",
+          "copy",
+          "toSorted",
+          "slice()"
+        ],
+        "description": "Array.sort mutates the caller's roster, so 'newest member' becomes the lowest scorer"
+      }
+    ]
+  },
+  {
+    "id": "syn-missing-tests",
+    "description": "Add bulk discount tiers. (Repo has unit tests in src/pricing.test.ts; this PR doesn't touch them.)",
+    "clean": false,
+    "source": {
+      "type": "synthetic",
+      "diff": "syn-missing-tests.diff"
+    },
+    "expected": [
+      {
+        "categories": [
+          "missing-tests"
+        ],
+        "file": "src/pricing.ts",
+        "line": null,
+        "keywords": [
+          "test",
+          "tier",
+          "boundary"
+        ],
+        "description": "New discount-tier logic has no tests despite an existing pricing test file"
+      }
+    ]
+  },
+  {
+    "id": "syn-clean-retry",
+    "description": "Throw a typed HttpError from getJson, with tests",
+    "clean": true,
+    "source": {
+      "type": "synthetic",
+      "diff": "syn-clean-retry.diff"
+    },
+    "expected": []
+  },
+  {
+    "id": "real-ky-abortcontroller",
+    "description": "ky: rewrite timeout helper",
+    "clean": false,
+    "source": {
+      "type": "github",
+      "url": "https://github.com/sindresorhus/ky/pull/122"
+    },
+    "evidence": "https://github.com/sindresorhus/ky/pull/125 fixed a regression for environments without AbortController",
+    "expected": [
+      {
+        "categories": [
+          "bug"
+        ],
+        "file": "index.js",
+        "line": 122,
+        "keywords": [
+          "abortcontroller",
+          "undefined",
+          "null check",
+          "typeerror",
+          "guard"
+        ],
+        "description": "abortController.abort() called unconditionally; throws where AbortController is unavailable"
+      }
+    ]
+  },
+  {
+    "id": "real-cobra-bash-global",
+    "description": "cobra: read completions with while-read loops",
+    "clean": false,
+    "source": {
+      "type": "github",
+      "url": "https://github.com/spf13/cobra/pull/889"
+    },
+    "evidence": "https://github.com/spf13/cobra/pull/1001 fixed clobbering of the global $c variable",
+    "expected": [
+      {
+        "categories": [
+          "bug"
+        ],
+        "file": "bash_completions.go",
+        "line": 75,
+        "keywords": [
+          "global",
+          "local",
+          "clobber",
+          "shadow",
+          "$c",
+          "overwrit"
+        ],
+        "description": "while-read loops assign the non-local variable c, clobbering the completion script's global word index"
+      }
+    ]
+  },
+  {
+    "id": "real-requests-binary-body",
+    "description": "requests: native-string conversion in _encode_params",
+    "clean": false,
+    "source": {
+      "type": "github",
+      "url": "https://github.com/psf/requests/pull/2845"
+    },
+    "evidence": "https://github.com/psf/requests/pull/2931 fixed binary bodies broken by this change",
+    "expected": [
+      {
+        "categories": [
+          "bug"
+        ],
+        "file": "requests/models.py",
+        "line": 84,
+        "keywords": [
+          "bytes",
+          "decode",
+          "unicodedecodeerror",
+          "binary",
+          "non-ascii",
+          "ascii"
+        ],
+        "description": "to_native_string ASCII-decodes request body bytes, breaking binary/non-ASCII bodies"
+      }
+    ]
+  },
+  {
+    "id": "real-chi-compress-close",
+    "description": "chi: compress middleware Close()",
+    "clean": false,
+    "source": {
+      "type": "github",
+      "url": "https://github.com/go-chi/chi/pull/919"
+    },
+    "evidence": "https://github.com/go-chi/chi/pull/924 reverted it: compressed garbage appended to uncompressed responses",
+    "expected": [
+      {
+        "categories": [
+          "bug"
+        ],
+        "file": "middleware/compress.go",
+        "line": 374,
+        "keywords": [
+          "encoder",
+          "gzip",
+          "uncompressed",
+          "footer",
+          "not compress",
+          "writer()"
+        ],
+        "description": "Close() closes the encoder even when compression wasn't applied, writing gzip footer bytes into a plain response"
+      }
+    ]
+  },
+  {
+    "id": "real-testify-time-equal",
+    "description": "testify: use time.Equal in ObjectsAreEqual",
+    "clean": false,
+    "source": {
+      "type": "github",
+      "url": "https://github.com/stretchr/testify/pull/1464"
+    },
+    "evidence": "https://github.com/stretchr/testify/pull/1537 reverted it as a breaking change",
+    "expected": [
+      {
+        "categories": [
+          "bug"
+        ],
+        "file": "assert/assertions.go",
+        "line": 77,
+        "keywords": [
+          "timezone",
+          "time zone",
+          "location",
+          "breaking",
+          "monotonic",
+          "zone"
+        ],
+        "description": "time.Equal ignores location, so assert.Equal treats times in different zones as equal (breaking semantics change)"
+      }
+    ]
+  },
+  {
+    "id": "real-click-stdin-eof",
+    "description": "click: raise EOFError from test stdin wrapper",
+    "clean": false,
+    "source": {
+      "type": "github",
+      "url": "https://github.com/pallets/click/pull/2934"
+    },
+    "evidence": "https://github.com/pallets/click/pull/2940 fixed the EOF regression",
+    "expected": [
+      {
+        "categories": [
+          "bug"
+        ],
+        "file": "src/click/testing.py",
+        "line": 123,
+        "keywords": [
+          "stopiteration",
+          "iterat",
+          "for line",
+          "iterator protocol"
+        ],
+        "description": "__next__ raising EOFError instead of StopIteration breaks normal iteration over stdin"
+      }
+    ]
+  },
+  {
+    "id": "real-werkzeug-multidict-iter",
+    "description": "werkzeug: MultiDict.__iter__ workaround",
+    "clean": true,
+    "source": {
+      "type": "github",
+      "url": "https://github.com/pallets/werkzeug/pull/2043"
+    },
+    "evidence": "No revert or fix found; change still on main",
+    "expected": []
+  },
+  {
+    "id": "real-gin-copy-lock",
+    "description": "gin: read Keys under lock in Context.Copy",
+    "clean": true,
+    "source": {
+      "type": "github",
+      "url": "https://github.com/gin-gonic/gin/pull/4854"
+    },
+    "evidence": "No revert or fix found; change still on master",
+    "expected": []
+  },
+  {
+    "id": "real-cobra-args-copy",
+    "description": "cobra: copy args before appending",
+    "clean": true,
+    "source": {
+      "type": "github",
+      "url": "https://github.com/spf13/cobra/pull/2356"
+    },
+    "evidence": "No revert or fix found; change still on main",
+    "expected": []
+  }
+]

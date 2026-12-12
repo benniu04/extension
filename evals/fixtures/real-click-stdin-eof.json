@@ -1,0 +1,58 @@
+{
+  "ref": {
+    "owner": "pallets",
+    "repo": "click",
+    "number": 2934
+  },
+  "meta": {
+    "title": "Raise an exception on end of input in CliRunner",
+    "body": "<!--\r\nBefore opening a PR, open a ticket describing the issue or feature the\r\nPR will address. An issue is not required for fixing typos in\r\ndocumentation, or other simple non-code changes.\r\n\r\nReplace this comment with a description of the change. Describe how it\r\naddresses the linked ticket.\r\n-->\r\nWhen end of input is reached in CliRunner, `_NamedTextIOWrapper.readline` continues to return an empty string which does not match the behavior when running the program at the command line (in this case an EOFError is raised which causes an Abort to be raised).\r\n\r\nUsing `next()` instead of `readline` will raise `StopIteration` from `TextIOWrapper`. If we want to perfectly match the behavior of regular input, we could override `__next__` to raise `EOFError` (this will require a type: ignore due to mypy comparing types with `IOBase` instead of `TextIOWrapper`).\r\n\r\nfixes #2787\r\n\r\n<!--\r\nEnsure each step in CONTRIBUTING.rst is complete, especially the following:\r\n\r\n- Add tests that demonstrate the correct behavior of the change. Tests\r\n  should fail without the change.\r\n- Add or update relevant docs, in the docs folder and in code.\r\n- Add an entry in CHANGES.rst summarizing the change and linking to the issue.\r\n- Add `.. versionchanged::` entries in any relevant code docs.\r\n-->\r\n",
+    "author": "kieranyyu",
+    "url": "https://github.com/pallets/click/pull/2934",
+    "state": "closed",
+    "merged": true,
+    "baseRef": "stable",
+    "headRef": "handle-extra-prompts",
+    "headSha": "80efdf6c10c51884416d11b3b575f61157af77fa",
+    "additions": 27,
+    "deletions": 6,
+    "changedFiles": 5
+  },
+  "files": [
+    {
+      "filename": "CHANGES.rst",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "patch": "@@ -7,6 +7,7 @@ Version 8.2.1\n     :issue:`2897` :pr:`2930`\n -   Fix shell completion for nested groups. :issue:`2906` :pr:`2907`\n -   Flush ``sys.stderr`` at the end of ``CliRunner.invoke``. :issue:`2682`\n+-   Fix EOF handling for stdin input in CliRunner. :issue:`2787`\n \n Version 8.2.0\n -------------"
+    },
+    {
+      "filename": "src/click/testing.py",
+      "status": "modified",
+      "additions": 9,
+      "deletions": 2,
+      "patch": "@@ -116,6 +116,13 @@ def name(self) -> str:\n     def mode(self) -> str:\n         return self._mode\n \n+    def __next__(self) -> str:  # type: ignore\n+        try:\n+            line = super().__next__()\n+        except StopIteration as e:\n+            raise EOFError() from e\n+        return line\n+\n \n def make_input_stream(\n     input: str | bytes | t.IO[t.Any] | None, charset: str\n@@ -341,7 +348,7 @@ def isolation(\n         @_pause_echo(echo_input)  # type: ignore\n         def visible_input(prompt: str | None = None) -> str:\n             sys.stdout.write(prompt or \"\")\n-            val = text_input.readline().rstrip(\"\\r\\n\")\n+            val = next(text_input).rstrip(\"\\r\\n\")\n             sys.stdout.write(f\"{val}\\n\")\n             sys.stdout.flush()\n             return val\n@@ -350,7 +357,7 @@ def visible_input(prompt: str | None = None) -> str:\n         def hidden_input(prompt: str | None = None) -> str:\n             sys.stdout.write(f\"{prompt or ''}\\n\")\n             sys.stdout.flush()\n-            return text_input.readline().rstrip(\"\\r\\n\")\n+            return next(text_input).rstrip(\"\\r\\n\")\n \n         @_pause_echo(echo_input)  # type: ignore\n         def _getchar(echo: bool) -> str:"
+    },
+    {
+      "filename": "tests/test_chain.py",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "patch": "@@ -163,8 +163,8 @@ def processor(iterator):\n         return processor\n \n     result = runner.invoke(cli, args, input=input)\n-    assert not result.exception\n-    assert result.output.splitlines() == expect\n+    # last two lines are '' and 'Aborted!'\n+    assert result.output.splitlines()[:-2] == expect\n \n \n def test_args_and_chain(runner):"
+    },
+    {
+      "filename": "tests/test_termui.py",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "patch": "@@ -242,7 +242,7 @@ def test_file_prompt_default_format(runner, file_kwargs):\n     def cli(f):\n         click.echo(f.name)\n \n-    result = runner.invoke(cli)\n+    result = runner.invoke(cli, input=\"\\n\")\n     assert result.output == f\"file [{__file__}]: \\n{__file__}\\n\"\n \n \n@@ -451,7 +451,7 @@ def cli(value, o):\n     [\n         (True, \"password\\npassword\", None, \"password\"),\n         (\"Confirm Password\", \"password\\npassword\\n\", None, \"password\"),\n-        (True, \"\", \"\", \"\"),\n+        (True, \"\\n\\n\", \"\", \"\"),\n         (False, None, None, None),\n     ],\n )"
+    },
+    {
+      "filename": "tests/test_utils.py",
+      "status": "modified",
+      "additions": 13,
+      "deletions": 0,
+      "patch": "@@ -179,6 +179,19 @@ def f(_):\n     assert out == \"Password:\\ninterrupted\\n\"\n \n \n+def test_prompts_eof(runner):\n+    \"\"\"If too few lines of input are given, prompt should exit, not hang.\"\"\"\n+\n+    @click.command\n+    def echo():\n+        for _ in range(3):\n+            click.echo(click.prompt(\"\", type=int))\n+\n+    # only provide two lines of input for three prompts\n+    result = runner.invoke(echo, input=\"1\\n2\\n\")\n+    assert result.exit_code == 1\n+\n+\n def _test_gen_func():\n     yield \"a\"\n     yield \"b\""
+    }
+  ]
+}

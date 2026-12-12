@@ -1,0 +1,48 @@
+diff --git a/src/lib/paginate.test.ts b/src/lib/paginate.test.ts
+new file mode 100644
+index 0000000..7852043
+--- /dev/null
++++ b/src/lib/paginate.test.ts
+@@ -0,0 +1,14 @@
++import { describe, expect, it } from "vitest";
++import { paginate } from "./paginate";
++
++describe("paginate", () => {
++  const items = Array.from({ length: 40 }, (_, i) => i);
++
++  it("returns the requested page", () => {
++    expect(paginate(items, 2, 10).items).toEqual([10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
++  });
++
++  it("clamps page numbers", () => {
++    expect(paginate(items, 99, 10).page).toBe(4);
++  });
++});
+diff --git a/src/lib/paginate.ts b/src/lib/paginate.ts
+new file mode 100644
+index 0000000..03e49a4
+--- /dev/null
++++ b/src/lib/paginate.ts
+@@ -0,0 +1,22 @@
++export interface Page<T> {
++  items: T[];
++  page: number;
++  pageSize: number;
++  totalPages: number;
++  hasNext: boolean;
++}
++
++/** Paginate an in-memory list. `page` is 1-based. */
++export function paginate<T>(all: T[], page: number, pageSize = 20): Page<T> {
++  if (pageSize <= 0) throw new RangeError("pageSize must be positive");
++  const totalPages = Math.floor(all.length / pageSize);
++  const current = Math.min(Math.max(page, 1), Math.max(totalPages, 1));
++  const start = (current - 1) * pageSize;
++  return {
++    items: all.slice(start, start + pageSize),
++    page: current,
++    pageSize,
++    totalPages,
++    hasNext: current < totalPages,
++  };
++}

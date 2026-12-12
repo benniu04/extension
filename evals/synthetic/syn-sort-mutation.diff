@@ -1,0 +1,19 @@
+diff --git a/src/leaderboard.ts b/src/leaderboard.ts
+index 55cfdfc..c752d63 100644
+--- a/src/leaderboard.ts
++++ b/src/leaderboard.ts
+@@ -7,3 +7,14 @@ export interface Player {
+ export function formatPlayer(p: Player): string {
+   return `${p.name} (${p.score})`;
+ }
++
++/** Top N players by score. The roster passed in is the canonical join-order list. */
++export function topPlayers(roster: Player[], n = 10): Player[] {
++  return roster.sort((a, b) => b.score - a.score).slice(0, n);
++}
++
++export function renderSidebar(roster: Player[]): string {
++  const leaders = topPlayers(roster, 3).map(formatPlayer).join(", ");
++  const newest = roster[roster.length - 1];
++  return `Leaders: ${leaders} · Newest member: ${newest ? newest.name : "none"}`;
++}

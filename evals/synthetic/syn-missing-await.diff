@@ -1,0 +1,21 @@
+diff --git a/src/handlers/checkout.ts b/src/handlers/checkout.ts
+index c98078b..fa6d19d 100644
+--- a/src/handlers/checkout.ts
++++ b/src/handlers/checkout.ts
+@@ -1,13 +1,16 @@
+ import type { Request, Response } from "express";
+ import { chargeCard } from "../payments";
+ import { logger } from "../logger";
++import { reserveInventory, releaseInventory } from "../inventory";
+ 
+ export async function checkout(req: Request, res: Response) {
+   const { cartId, paymentToken } = req.body;
+   try {
++    await reserveInventory(cartId);
+     const charge = await chargeCard(paymentToken, cartId);
+     res.json({ ok: true, chargeId: charge.id });
+   } catch (err) {
++    releaseInventory(cartId);
+     logger.error({ err, cartId }, "checkout failed");
+     res.status(402).json({ ok: false, error: "Payment failed" });
+   }

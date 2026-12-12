@@ -1,0 +1,30 @@
+{
+  "ref": {
+    "owner": "sindresorhus",
+    "repo": "ky",
+    "number": 122
+  },
+  "meta": {
+    "title": "Fix problem with debugging timed-out requests",
+    "body": "Fixes #91\r\n\r\nAs discussed in #91 the `TimeoutError` is thrown unconditionally in at least two major browsers. This should only happen if the request hadn’t completed before the timeout. \r\n\r\nNote from @szmarczak: provided a shorter workaround.",
+    "author": "arty-name",
+    "url": "https://github.com/sindresorhus/ky/pull/122",
+    "state": "closed",
+    "merged": true,
+    "baseRef": "master",
+    "headRef": "successful-timeout",
+    "headSha": "61adeebd54f9bafeebeed3d87b8c3a2e0c4dd268",
+    "additions": 10,
+    "deletions": 12,
+    "changedFiles": 1
+  },
+  "files": [
+    {
+      "filename": "index.js",
+      "status": "modified",
+      "additions": 10,
+      "deletions": 12,
+      "patch": "@@ -113,18 +113,16 @@ class TimeoutError extends Error {\n \n const delay = ms => new Promise(resolve => setTimeout(resolve, ms));\n \n-const timeout = (promise, ms, abortController) => Promise.race([\n-\tpromise,\n-\t(async () => {\n-\t\tawait delay(ms);\n-\t\tif (abortController) {\n-\t\t\t// Throw TimeoutError first\n-\t\t\tsetTimeout(() => abortController.abort(), 1);\n-\t\t}\n-\n-\t\tthrow new TimeoutError();\n-\t})()\n-]);\n+// `Promise.race()` workaround (#91)\n+const timeout = (promise, ms, abortController) => new Promise((resolve, reject) => {\n+\t/* eslint-disable promise/prefer-await-to-then */\n+\tpromise.then(resolve).catch(reject);\n+\tdelay(ms).then(() => {\n+\t\treject(new TimeoutError());\n+\t\tabortController.abort();\n+\t});\n+\t/* eslint-enable promise/prefer-await-to-then */\n+});\n \n const normalizeRequestMethod = input => requestMethods.includes(input) ? input.toUpperCase() : input;\n "
+    }
+  ]
+}

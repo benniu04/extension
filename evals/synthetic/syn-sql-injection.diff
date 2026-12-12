@@ -1,0 +1,25 @@
+diff --git a/app/routes/users.py b/app/routes/users.py
+index 74762ca..15712c6 100644
+--- a/app/routes/users.py
++++ b/app/routes/users.py
+@@ -1,4 +1,4 @@
+-from flask import Blueprint, jsonify
++from flask import Blueprint, jsonify, request
+ from app.db import get_conn
+ 
+ bp = Blueprint("users", __name__)
+@@ -11,3 +11,14 @@ def get_user(user_id):
+     if row is None:
+         return jsonify(error="not found"), 404
+     return jsonify(dict(row))
++
++
++@bp.get("/users/search")
++def search_users():
++    term = request.args.get("q", "").strip()
++    if not term:
++        return jsonify(results=[])
++    conn = get_conn()
++    query = f"SELECT id, name, email FROM users WHERE name LIKE '%{term}%' ORDER BY name LIMIT 50"
++    rows = conn.execute(query).fetchall()
++    return jsonify(results=[dict(r) for r in rows])

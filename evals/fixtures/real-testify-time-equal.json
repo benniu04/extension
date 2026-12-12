@@ -1,0 +1,37 @@
+{
+  "ref": {
+    "owner": "stretchr",
+    "repo": "testify",
+    "number": 1464
+  },
+  "meta": {
+    "title": "assert: ObjectsAreEqual: use time.Equal for time.Time types",
+    "body": "## Summary\r\n`reflect.DeepEqual` fails for `time.Time` instances where `time.Equal` would succeed. This is because `reflect.DeepEqual` is checking against some unexported fields, specifically `wall` and `ext`, that change when you add a time zone.  `time.Equal` accounts for this with some bitwise operations as far as I can tell.  \r\n\r\n## Changes\r\nAdds a type switch statement to `ObjectsAreEqual` so special cases can be checked. Default is to use `reflect.DeepEqual`\r\n\r\n## Motivation\r\nmake `assert.Equal`  match `time.Equal` response.\r\n\r\n## Related issues\r\nCloses #1461 \r\n",
+    "author": "tscales",
+    "url": "https://github.com/stretchr/testify/pull/1464",
+    "state": "closed",
+    "merged": true,
+    "baseRef": "master",
+    "headRef": "assert-equal-time",
+    "headSha": "154621cde0cd207381004fdf2abb46f880286cac",
+    "additions": 23,
+    "deletions": 12,
+    "changedFiles": 2
+  },
+  "files": [
+    {
+      "filename": "assert/assertions.go",
+      "status": "modified",
+      "additions": 17,
+      "deletions": 12,
+      "patch": "@@ -59,20 +59,25 @@ func ObjectsAreEqual(expected, actual interface{}) bool {\n \tif expected == nil || actual == nil {\n \t\treturn expected == actual\n \t}\n-\n-\texp, ok := expected.([]byte)\n-\tif !ok {\n+\tswitch exp := expected.(type) {\n+\tcase []byte:\n+\t\tact, ok := actual.([]byte)\n+\t\tif !ok {\n+\t\t\treturn false\n+\t\t}\n+\t\tif exp == nil || act == nil {\n+\t\t\treturn exp == nil && act == nil\n+\t\t}\n+\t\treturn bytes.Equal(exp, act)\n+\tcase time.Time:\n+\t\tact, ok := actual.(time.Time)\n+\t\tif !ok {\n+\t\t\treturn false\n+\t\t}\n+\t\treturn exp.Equal(act)\n+\tdefault:\n \t\treturn reflect.DeepEqual(expected, actual)\n \t}\n-\n-\tact, ok := actual.([]byte)\n-\tif !ok {\n-\t\treturn false\n-\t}\n-\tif exp == nil || act == nil {\n-\t\treturn exp == nil && act == nil\n-\t}\n-\treturn bytes.Equal(exp, act)\n }\n \n // copyExportedFields iterates downward through nested data structures and creates a copy"
+    },
+    {
+      "filename": "assert/assertions_test.go",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 0,
+      "patch": "@@ -148,6 +148,12 @@ func TestObjectsAreEqual(t *testing.T) {\n \t\tt.Fail()\n \t}\n \n+\ttm := time.Now()\n+\ttz := tm.In(time.Local)\n+\tif !ObjectsAreEqualValues(tm, tz) {\n+\t\tt.Error(\"ObjectsAreEqualValues should return true for time.Time objects with different time zones\")\n+\t}\n+\n }\n \n type Nested struct {"
+    }
+  ]
+}
